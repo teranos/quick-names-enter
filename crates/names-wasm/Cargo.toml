@@ -1,0 +1,35 @@
+[package]
+name = "names-wasm"
+version = "0.1.0"
+edition = "2021"
+description = "The Names pane of the Obsidian vault: a note found by its name, as a wasm module behind a small JS shim"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sacred-error = { git = "https://github.com/teranos/sacred-error", rev = "53cde55fbbe0af8067497eb4cddd4e20f75fefab" }
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+let_underscore_must_use = "deny"
+map_err_ignore = "deny"
+unwrap_in_result = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

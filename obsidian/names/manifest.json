@@ -1,0 +1,9 @@
+{
+  "id": "names",
+  "name": "Names",
+  "version": "0.1.0",
+  "minAppVersion": "1.4.0",
+  "description": "Find an agent, or any note, by its name: type it, Enter opens it.",
+  "author": "SBVH",
+  "isDesktopOnly": false
+}

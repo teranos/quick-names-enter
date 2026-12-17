@@ -1,5 +1,6 @@
 .PHONY: names names-test names-install
 
+CONFIG ?= .obsidian
 NAMES_WASM := crates/names-wasm/target/wasm32-unknown-unknown/release/names_wasm.wasm
 
 names: ## Build the Names pane's wasm module, beside its shim in obsidian/names
@@ -11,8 +12,8 @@ names-test: names ## Run the Names pane's tests: the crate's, then the shim's ov
 	@cargo test --manifest-path crates/names-wasm/Cargo.toml
 	@node --test obsidian/names/main.test.js
 
-names-install: names-test ## Put the Names pane into VAULT
+names-install: names-test ## Put the Names pane into VAULT, under its CONFIG folder (.obsidian unless said)
 	@test -n "$(VAULT)" || { echo "VAULT is the vault's folder: make names-install VAULT=<path>"; exit 1; }
-	@mkdir -p "$(VAULT)/.obsidian/plugins/names"
-	@cp obsidian/names/main.js obsidian/names/manifest.json obsidian/names/names.wasm "$(VAULT)/.obsidian/plugins/names/"
+	@mkdir -p "$(VAULT)/$(CONFIG)/plugins/names"
+	@cp obsidian/names/main.js obsidian/names/manifest.json obsidian/names/names.wasm "$(VAULT)/$(CONFIG)/plugins/names/"
 	@echo "names is in $(VAULT)"

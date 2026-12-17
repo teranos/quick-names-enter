@@ -6,7 +6,6 @@
 const { Plugin, ItemView } = require("obsidian");
 
 const VIEW = "names";
-const HERE = ".obsidian/plugins/names/";
 
 // 「[Opus 5.5] names_step over the module's memory: the string in at (ptr, len), the」
 // 「[Opus 5.5] answer back packed as (ptr << 32) | len, both freed after.」
@@ -74,11 +73,15 @@ class NamesView extends ItemView {
       said.style.color = "var(--text-error)";
       said.setText(answer.error ? answer.error.title + ": " + answer.error.why : answer.failed);
     }
+    let active;
     answer.rows.forEach((row, i) => {
       const item = this.list.createDiv({ cls: "tree-item-self is-clickable" });
       item.style.flexDirection = "column";
       item.style.alignItems = "flex-start";
-      if (row.active) item.addClass("is-active");
+      if (row.active) {
+        item.addClass("is-active");
+        active = item;
+      }
       item.createDiv({ text: row.agent ? row.agent + " · " + row.name : row.name });
       if (row.folder) {
         const where = item.createDiv({ text: row.folder });
@@ -87,6 +90,7 @@ class NamesView extends ItemView {
       }
       item.addEventListener("click", (e) => this.send({ clicked: { row: i, meta: e.metaKey || e.ctrlKey } }));
     });
+    if (active) active.scrollIntoView({ block: "nearest" });
     if (answer.open) {
       const file = this.app.vault.getAbstractFileByPath(answer.open.path);
       if (file) this.app.workspace.getLeaf(answer.open.new_tab ? "tab" : false).openFile(file);
@@ -96,9 +100,13 @@ class NamesView extends ItemView {
 }
 
 class Names extends Plugin {
+  here() {
+    return (this.manifest && this.manifest.dir ? this.manifest.dir : this.app.vault.configDir + "/plugins/names") + "/";
+  }
+
   say(line) {
     this.said = (this.said || Promise.resolve())
-      .then(() => this.app.vault.adapter.append(HERE + "log.txt", new Date().toISOString() + " " + line + "\n"))
+      .then(() => this.app.vault.adapter.append(this.here() + "log.txt", new Date().toISOString() + " " + line + "\n"))
       .catch(() => {});
   }
 
@@ -118,7 +126,7 @@ class Names extends Plugin {
     this.addRibbonIcon("search", "Names", () => this.reveal());
     this.addCommand({ id: "open", name: "Find a name", callback: () => this.reveal() });
     try {
-      this.step = bridge(await this.app.vault.adapter.readBinary(HERE + "names.wasm"));
+      this.step = bridge(await this.app.vault.adapter.readBinary(this.here() + "names.wasm"));
       this.say("names.wasm instantiated");
     } catch (e) {
       this.unloaded = "names.wasm did not load: " + e;
@@ -135,7 +143,7 @@ class Names extends Plugin {
       clearTimeout(waiting);
       waiting = setTimeout(() => this.files(), 300);
     };
-    for (const kind of ["create", "delete", "rename"]) this.registerEvent(this.app.vault.on(kind, again));
+    for (const kind of ["create", "delete", "rename", "modify"]) this.registerEvent(this.app.vault.on(kind, again));
   }
 
   async reveal() {

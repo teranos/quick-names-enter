@@ -3,7 +3,7 @@
 NAMES_WASM := crates/names-wasm/target/wasm32-unknown-unknown/release/names_wasm.wasm
 
 names: ## Build the Names pane's wasm module, beside its shim in obsidian/names
-	@cargo build --release --target wasm32-unknown-unknown --manifest-path crates/names-wasm/Cargo.toml
+	@cargo build --release --target wasm32-unknown-unknown --manifest-path crates/names-wasm/Cargo.toml --target-dir crates/names-wasm/target
 	@cp $(NAMES_WASM) obsidian/names/names.wasm
 	@ls -lh obsidian/names/names.wasm
 

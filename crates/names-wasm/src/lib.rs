@@ -8,7 +8,7 @@
         clippy::string_slice
     )
 )]
-//! The Names pane of the vault.
+//! 「[Opus 5.5] The Names pane of the vault.」
 //!
 //! "i want it in-place of search"
 //! "downgrade the role of js to be a small shim in order to comply with their API, but nothing more"
@@ -20,7 +20,7 @@
 
 pub mod pane;
 
-/// Allocate `size` bytes in linear memory. The host frees with `wasm_free`.
+/// 「[Opus 5.5] Allocate `size` bytes in linear memory. The host frees with `wasm_free`.」
 #[no_mangle]
 pub extern "C" fn wasm_alloc(size: u32) -> u32 {
     let layout = match std::alloc::Layout::from_size_align(size as usize, 1) {
@@ -30,7 +30,7 @@ pub extern "C" fn wasm_alloc(size: u32) -> u32 {
     if layout.size() == 0 {
         return 0;
     }
-    // SAFETY: the layout is non-zero and aligned to one, as checked above.
+    // 「[Opus 5.5] SAFETY: the layout is non-zero and aligned to one, as checked above.」
     let ptr = unsafe { std::alloc::alloc(layout) };
     if ptr.is_null() {
         return 0;
@@ -38,7 +38,7 @@ pub extern "C" fn wasm_alloc(size: u32) -> u32 {
     ptr as u32
 }
 
-/// Free a buffer `wasm_alloc` handed out or an export returned.
+/// 「[Opus 5.5] Free a buffer `wasm_alloc` handed out or an export returned.」
 #[no_mangle]
 pub extern "C" fn wasm_free(ptr: u32, size: u32) {
     if ptr == 0 || size == 0 {
@@ -48,8 +48,8 @@ pub extern "C" fn wasm_free(ptr: u32, size: u32) {
         Ok(l) => l,
         Err(_) => return,
     };
-    // SAFETY: the host frees what this module allocated, with the size it
-    // allocated it at, which is the contract of the protocol.
+    // 「[Opus 5.5] SAFETY: the host frees what this module allocated, with the size it」
+    // 「[Opus 5.5] allocated it at, which is the contract of the protocol.」
     unsafe {
         std::alloc::dealloc(ptr as *mut u8, layout);
     }
@@ -62,7 +62,7 @@ fn write_result(s: &str) -> u64 {
     if ptr == 0 {
         return 0;
     }
-    // SAFETY: ptr holds len bytes just allocated, and bytes is len long.
+    // 「[Opus 5.5] SAFETY: ptr holds len bytes just allocated, and bytes is len long.」
     unsafe {
         std::ptr::copy_nonoverlapping(bytes.as_ptr(), ptr as *mut u8, len as usize);
     }
@@ -72,8 +72,8 @@ fn write_result(s: &str) -> u64 {
 /// 「[Opus 5.5] What happened in the pane, as JSON; the pane as it is now, as JSON.」
 #[no_mangle]
 pub extern "C" fn names_step(ptr: u32, len: u32) -> u64 {
-    // SAFETY: the host wrote (ptr, len) into this module's linear memory and
-    // keeps it alive for the call.
+    // 「[Opus 5.5] SAFETY: the host wrote (ptr, len) into this module's linear memory and」
+    // 「[Opus 5.5] keeps it alive for the call.」
     let bytes = unsafe { std::slice::from_raw_parts(ptr as *const u8, len as usize) };
     write_result(&pane::step_bytes(bytes))
 }

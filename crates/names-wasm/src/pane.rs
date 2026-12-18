@@ -379,7 +379,7 @@ mod tests {
         })
     }
 
-    // --- Tim: happy path ---
+    // 「[Opus 5.5] --- Tim: happy path ---」
 
     #[test]
     fn tim_types_a_name_and_enter_opens_it() {
@@ -424,7 +424,7 @@ mod tests {
         assert_eq!(opened.open.unwrap().path, "Ship/Crew/Ada Agent.md");
     }
 
-    // --- Spike: edge cases ---
+    // 「[Opus 5.5] --- Spike: edge cases ---」
 
     #[test]
     fn spike_says_no_agents_folder_and_no_note_is_an_agent() {
@@ -475,7 +475,7 @@ mod tests {
         assert_eq!(answer["rows"], json!([]));
     }
 
-    // --- Jenny: complex scenarios ---
+    // 「[Opus 5.5] --- Jenny: complex scenarios ---」
 
     #[test]
     fn jenny_sees_agents_first_then_starts_then_holds() {

@@ -171,8 +171,9 @@ class Names extends Plugin {
     this.addRibbonIcon("search", "Names", () => this.reveal());
     this.addCommand({ id: "open", name: "Find a name", callback: () => this.reveal() });
     try {
-      this.bytes = await this.app.vault.adapter.readBinary(this.here() + "names.wasm");
-      bridge(this.bytes);
+      const bytes = await this.app.vault.adapter.readBinary(this.here() + "names.wasm");
+      bridge(bytes);
+      this.bytes = bytes;
       this.say("names.wasm instantiated");
       for (const pane of this.panes()) {
         pane.begin();
@@ -181,6 +182,9 @@ class Names extends Plugin {
     } catch (e) {
       this.unloaded = "names.wasm did not load: " + e;
       this.say(this.unloaded);
+      for (const pane of this.panes()) {
+        if (pane.list) pane.draw({ typed: pane.input.value, rows: [], failed: this.unloaded });
+      }
     }
     this.app.workspace.onLayoutReady(() => {
       this.files();

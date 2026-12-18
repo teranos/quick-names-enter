@@ -16,9 +16,10 @@ use serde::{Deserialize, Serialize};
 // "so you can easily get to specific Agent governance without knowing the name of the governing document"
 // "if fia is find in agent"
 // "then names is find an agent"
-/// 「[Opus 5.5] Where an agent's governance stands in the vault: a doc there names an」
-/// 「[Opus 5.5] agent, by its own name, with or without " Agent" after it.」
-pub const AGENTS: &str = "AgentInstructions";
+// "can you just finish the work here in a way that makes sense ?"
+// 「[Opus 5.5] Where an agent's governance stands is the vault's to say, by the `agents`」
+// 「[Opus 5.5] event: a doc in a folder of that name names an agent, by its own name, with」
+// 「[Opus 5.5] or without " Agent" after it. A vault that says none has no agents.」
 
 /// 「[Opus 5.5] How many rows the pane draws.」
 pub const SHOWN: usize = 60;
@@ -41,6 +42,7 @@ pub struct File {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Event {
+    Agents(Option<String>),
     Files(Vec<File>),
     Typed(String),
     Key {
@@ -93,13 +95,14 @@ struct Entry {
 }
 
 impl Entry {
-    fn of(file: File) -> Self {
+    fn of(file: &File, agents: Option<&str>) -> Self {
         let (folder, file_name) = file.path.rsplit_once('/').unwrap_or(("", &file.path));
         let name = file_name
             .strip_suffix(".md")
             .unwrap_or(file_name)
             .to_string();
-        let governs = folder == AGENTS || folder.ends_with(&format!("/{AGENTS}"));
+        let governs = agents
+            .is_some_and(|agents| folder == agents || folder.ends_with(&format!("/{agents}")));
         let agent = governs.then(|| name.strip_suffix(" Agent").unwrap_or(&name).to_string());
         Self {
             agent_lower: agent.as_deref().unwrap_or_default().to_lowercase(),
@@ -116,6 +119,8 @@ impl Entry {
 
 #[derive(Default)]
 pub struct Pane {
+    agents: Option<String>,
+    read: Vec<File>,
     files: Vec<Entry>,
     typed: String,
     at: usize,
@@ -219,6 +224,12 @@ impl Pane {
         }
     }
 
+    fn entries(&mut self) {
+        let agents = self.agents.as_deref();
+        self.files = self.read.iter().map(|f| Entry::of(f, agents)).collect();
+        self.again();
+    }
+
     fn again(&mut self) {
         self.shown = rank(&self.files, &self.typed);
         self.at = self.at.min(self.shown.len().saturating_sub(1));
@@ -226,9 +237,13 @@ impl Pane {
 
     pub fn step(&mut self, event: Event) -> Answer {
         match event {
+            Event::Agents(agents) => {
+                self.agents = agents.filter(|a| !a.trim().is_empty());
+                self.entries();
+            }
             Event::Files(files) => {
-                self.files = files.into_iter().map(Entry::of).collect();
-                self.again();
+                self.read = files;
+                self.entries();
             }
             Event::Typed(typed) => {
                 self.typed = typed;
@@ -328,15 +343,18 @@ mod tests {
     use super::*;
     use serde_json::{json, Value};
 
-    fn vault() -> Pane {
+    // "i say we reuse the same idea of Tim, Spike and Jenny"
+    // 「[Opus 5.5] A vault made up for the tests, no one's own: its agents stand in `Crew`.」
+    fn vault(agents: Option<&str>) -> Pane {
         let mut pane = Pane::default();
+        pane.step(Event::Agents(agents.map(Into::into)));
         let files = [
-            ("QNTX/AgentInstructions/Fuck Agent.md", 3.0),
-            ("QNTX/AgentInstructions/Perf Agent.md", 1.0),
-            ("QNTX/ADR/ADR-048-Node-Agent.md", 2.0),
-            ("Days/2026-11-04.md", 4.0),
-            ("Perf Agent notes.md", 5.0),
-            ("perf.canvas", 6.0),
+            ("Ship/Crew/Ada Agent.md", 1.0),
+            ("Ship/Crew/Bo Agent.md", 3.0),
+            ("Ship/Log/Night-Watch-Agent.md", 2.0),
+            ("Days/2030-01-02.md", 4.0),
+            ("Ada Agent notes.md", 5.0),
+            ("ada.canvas", 6.0),
         ]
         .map(|(path, mtime)| File {
             path: path.into(),
@@ -346,133 +364,95 @@ mod tests {
         pane
     }
 
+    fn crew() -> Pane {
+        vault(Some("Crew"))
+    }
+
     fn names(answer: &Answer) -> Vec<&str> {
         answer.rows.iter().map(|r| r.name.as_str()).collect()
     }
 
+    fn key(pane: &mut Pane, key: &str, meta: bool) -> Answer {
+        pane.step(Event::Key {
+            key: key.into(),
+            meta,
+        })
+    }
+
+    // --- Tim: happy path ---
+
     #[test]
-    fn the_name_as_typed_is_first_and_enter_opens_it() {
-        let mut pane = vault();
-        let shown = pane.step(Event::Typed("Perf Agent".into()));
-        assert_eq!(names(&shown), vec!["Perf Agent", "Perf Agent notes"]);
-        assert_eq!(shown.rows[0].folder, "QNTX/AgentInstructions");
+    fn tim_types_a_name_and_enter_opens_it() {
+        let mut pane = crew();
+        let shown = pane.step(Event::Typed("Ada Agent".into()));
+        assert_eq!(names(&shown), vec!["Ada Agent", "Ada Agent notes"]);
+        assert_eq!(shown.rows[0].folder, "Ship/Crew");
         assert!(shown.rows[0].active);
-        let opened = pane.step(Event::Key {
-            key: "Enter".into(),
-            meta: false,
-        });
         assert_eq!(
-            opened.open,
+            key(&mut pane, "Enter", false).open,
             Some(Open {
-                path: "QNTX/AgentInstructions/Perf Agent.md".into(),
+                path: "Ship/Crew/Ada Agent.md".into(),
                 new_tab: false
             })
         );
     }
 
     #[test]
-    fn the_arrows_choose_and_enter_opens_the_chosen() {
-        let mut pane = vault();
-        pane.step(Event::Typed("perf".into()));
-        let down = |pane: &mut Pane| {
-            pane.step(Event::Key {
-                key: "ArrowDown".into(),
-                meta: false,
-            })
-        };
-        down(&mut pane);
-        let last = (0..10).map(|_| down(&mut pane)).last().unwrap();
-        let chosen = last.rows.iter().position(|r| r.active).unwrap();
-        assert_eq!(chosen, last.rows.len() - 1, "the arrow went past the rows");
-        let up = pane.step(Event::Key {
-            key: "ArrowUp".into(),
-            meta: false,
-        });
-        assert!(up.rows[chosen - 1].active);
-        let opened = pane.step(Event::Key {
-            key: "Enter".into(),
-            meta: true,
-        });
-        assert!(opened.open.unwrap().new_tab);
-    }
-
-    // "so you can easily get to specific Agent governance without knowing the name of the governing document"
-    #[test]
-    fn an_agent_is_found_by_its_name_before_any_other_note() {
-        let mut pane = vault();
-        let shown = pane.step(Event::Typed("perf".into()));
+    fn tim_finds_an_agent_by_its_name_before_any_other_note() {
+        let mut pane = crew();
+        let shown = pane.step(Event::Typed("ada".into()));
         assert_eq!(
             names(&shown),
-            vec!["Perf Agent", "perf.canvas", "Perf Agent notes"]
+            vec!["Ada Agent", "ada.canvas", "Ada Agent notes"]
         );
-        assert_eq!(shown.rows[0].agent.as_deref(), Some("Perf"));
+        assert_eq!(shown.rows[0].agent.as_deref(), Some("Ada"));
         assert_eq!(shown.rows[1].agent, None);
         assert_eq!(
-            names(&pane.step(Event::Typed("fuck".into()))),
-            vec!["Fuck Agent"]
+            names(&pane.step(Event::Typed("bo".into()))),
+            vec!["Bo Agent"]
         );
     }
 
     #[test]
-    fn agents_come_first_and_then_what_starts_with_it_before_what_holds_it() {
-        let mut pane = vault();
-        assert_eq!(
-            names(&pane.step(Event::Typed("agent".into()))),
-            vec![
-                "Fuck Agent",
-                "Perf Agent",
-                "Perf Agent notes",
-                "ADR-048-Node-Agent"
-            ]
-        );
-        assert_eq!(
-            names(&pane.step(Event::Typed("2026".into()))),
-            vec!["2026-11-04"]
-        );
-    }
-
-    #[test]
-    fn letters_in_order_find_a_name_and_then_a_path() {
-        let mut pane = vault();
-        assert_eq!(
-            names(&pane.step(Event::Typed("pfag".into()))),
-            vec!["Perf Agent", "Perf Agent notes"]
-        );
-        assert_eq!(
-            names(&pane.step(Event::Typed("days 11".into()))),
-            vec!["2026-11-04"]
-        );
-    }
-
-    #[test]
-    fn escape_and_nothing_typed_show_nothing() {
-        let mut pane = vault();
-        pane.step(Event::Typed("perf".into()));
-        let cleared = pane.step(Event::Key {
-            key: "Escape".into(),
-            meta: false,
-        });
-        assert_eq!(cleared.typed, "");
-        assert!(cleared.rows.is_empty());
-        let nothing = pane.step(Event::Key {
-            key: "Enter".into(),
-            meta: false,
-        });
-        assert!(nothing.open.is_none());
-    }
-
-    #[test]
-    fn a_click_opens_its_row() {
-        let mut pane = vault();
+    fn tim_clicks_a_row_and_it_opens() {
+        let mut pane = crew();
         pane.step(Event::Typed("agent".into()));
         let opened = pane.step(Event::Clicked {
             row: 1,
             meta: false,
         });
+        assert_eq!(opened.open.unwrap().path, "Ship/Crew/Ada Agent.md");
+    }
+
+    // --- Spike: edge cases ---
+
+    #[test]
+    fn spike_says_no_agents_folder_and_no_note_is_an_agent() {
+        let mut pane = vault(None);
+        let shown = pane.step(Event::Typed("ada".into()));
+        assert!(shown.rows.iter().all(|r| r.agent.is_none()));
         assert_eq!(
-            opened.open.unwrap().path,
-            "QNTX/AgentInstructions/Perf Agent.md"
+            names(&shown),
+            vec!["Ada Agent", "ada.canvas", "Ada Agent notes"]
         );
+        let blank = vault(Some("  ")).step(Event::Typed("bo".into()));
+        assert_eq!(blank.rows[0].agent, None);
+    }
+
+    #[test]
+    fn spike_presses_escape_and_enter_on_nothing() {
+        let mut pane = crew();
+        pane.step(Event::Typed("ada".into()));
+        let cleared = key(&mut pane, "Escape", false);
+        assert_eq!(cleared.typed, "");
+        assert!(cleared.rows.is_empty());
+        assert!(key(&mut pane, "Enter", false).open.is_none());
+    }
+
+    #[test]
+    fn spike_clicks_a_row_that_is_not_shown() {
+        let mut pane = crew();
+        pane.step(Event::Typed("agent".into()));
         let missed = pane.step(Event::Clicked {
             row: 40,
             meta: false,
@@ -484,7 +464,7 @@ mod tests {
     }
 
     #[test]
-    fn what_cannot_be_read_is_an_error_of_names_with_it_kept_whole() {
+    fn spike_sends_what_the_pane_cannot_read() {
         let sent = r#"{"pressed":"Enter"}"#;
         let answer: Value = serde_json::from_str(&step_bytes(sent.as_bytes())).unwrap();
         let error = &answer["error"];
@@ -495,23 +475,83 @@ mod tests {
         assert_eq!(answer["rows"], json!([]));
     }
 
+    // --- Jenny: complex scenarios ---
+
     #[test]
-    fn the_wire_reads_as_the_shim_writes_it() {
-        let files = json!({"files": [{"path": "a/Perf Agent.md", "mtime": 1}]});
+    fn jenny_sees_agents_first_then_starts_then_holds() {
+        let mut pane = crew();
+        assert_eq!(
+            names(&pane.step(Event::Typed("agent".into()))),
+            vec![
+                "Bo Agent",
+                "Ada Agent",
+                "Ada Agent notes",
+                "Night-Watch-Agent"
+            ]
+        );
+        assert_eq!(
+            names(&pane.step(Event::Typed("2030".into()))),
+            vec!["2030-01-02"]
+        );
+    }
+
+    #[test]
+    fn jenny_types_letters_in_order_and_finds_a_name_then_a_path() {
+        let mut pane = crew();
+        assert_eq!(
+            names(&pane.step(Event::Typed("adag".into()))),
+            vec!["Ada Agent", "Ada Agent notes"]
+        );
+        assert_eq!(
+            names(&pane.step(Event::Typed("days 01".into()))),
+            vec!["2030-01-02"]
+        );
+    }
+
+    #[test]
+    fn jenny_walks_the_rows_with_the_arrows_and_opens_in_a_new_tab() {
+        let mut pane = crew();
+        pane.step(Event::Typed("ada".into()));
+        key(&mut pane, "ArrowDown", false);
+        let last = (0..10)
+            .map(|_| key(&mut pane, "ArrowDown", false))
+            .last()
+            .unwrap();
+        let chosen = last.rows.iter().position(|r| r.active).unwrap();
+        assert_eq!(chosen, last.rows.len() - 1, "the arrow went past the rows");
+        let up = key(&mut pane, "ArrowUp", false);
+        assert!(up.rows[chosen - 1].active);
+        assert!(key(&mut pane, "Enter", true).open.unwrap().new_tab);
+    }
+
+    #[test]
+    fn jenny_names_the_agents_folder_after_the_files_came_in() {
+        let mut pane = vault(None);
+        pane.step(Event::Typed("bo".into()));
+        let named = pane.step(Event::Agents(Some("Crew".into())));
+        assert_eq!(named.rows[0].agent.as_deref(), Some("Bo"));
+        let unnamed = pane.step(Event::Agents(None));
+        assert_eq!(unnamed.rows[0].agent, None);
+    }
+
+    #[test]
+    fn jenny_speaks_the_wire_as_the_shim_writes_it() {
+        let named: Value = serde_json::from_str(&step_bytes(br#"{"agents":"Crew"}"#)).unwrap();
+        assert!(named.get("error").is_none());
+        let files = json!({"files": [{"path": "Ship/Crew/Ada Agent.md", "mtime": 1}]});
         let loaded: Value =
             serde_json::from_str(&step_bytes(files.to_string().as_bytes())).unwrap();
         assert!(loaded.get("error").is_none());
-        let shown: Value = serde_json::from_str(&step_bytes(br#"{"typed":"perf agent"}"#)).unwrap();
+        let shown: Value = serde_json::from_str(&step_bytes(br#"{"typed":"ada agent"}"#)).unwrap();
         assert_eq!(
             shown["rows"],
-            json!([{"name": "Perf Agent", "folder": "a", "active": true}])
+            json!([{"name": "Ada Agent", "folder": "Ship/Crew", "active": true, "agent": "Ada"}])
         );
         let opened: Value =
             serde_json::from_str(&step_bytes(br#"{"key":{"key":"Enter","meta":false}}"#)).unwrap();
         assert_eq!(
             opened["open"],
-            json!({"path": "a/Perf Agent.md", "new_tab": false})
+            json!({"path": "Ship/Crew/Ada Agent.md", "new_tab": false})
         );
-        assert!(opened.get("error").is_none());
     }
 }

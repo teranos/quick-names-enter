@@ -3,7 +3,7 @@
 // 「[Opus 5.5] Obsidian's API on one side, names.wasm (crates/names-wasm) on the other.」
 // 「[Opus 5.5] What happened goes in, the pane as it is comes out and is drawn; nothing is」
 // 「[Opus 5.5] decided here. What it does is written to log.txt beside it.」
-const { Plugin, ItemView } = require("obsidian");
+const { Plugin, ItemView, PluginSettingTab, Setting } = require("obsidian");
 
 const VIEW = "names";
 
@@ -40,8 +40,18 @@ class NamesView extends ItemView {
     return "search";
   }
 
+  // 「[Opus 5.5] Each pane holds a names.wasm of its own, so what one pane typed is never」
+  // 「[Opus 5.5] what another pane's Enter or click opens.」
+  begin() {
+    if (this.step || !this.plugin.bytes) return;
+    this.step = bridge(this.plugin.bytes);
+    this.step({ agents: this.plugin.settings.agents || null });
+    this.step({ files: this.plugin.held() });
+  }
+
   async onOpen() {
     this.plugin.say("pane opened");
+    this.begin();
     const el = this.contentEl;
     el.empty();
     this.input = el.createEl("input", { type: "search", placeholder: "Name" });
@@ -55,13 +65,13 @@ class NamesView extends ItemView {
         this.send({ key: { key: e.key, meta: e.metaKey || e.ctrlKey } });
       }
     });
-    if (this.plugin.step) this.send({ typed: this.input.value });
+    if (this.step) this.send({ typed: this.input.value });
     else this.draw({ typed: "", rows: [], failed: this.plugin.unloaded || "names.wasm is not loaded yet" });
   }
 
   send(event) {
-    if (!this.plugin.step) return;
-    this.draw(this.plugin.step(event));
+    if (!this.step || !this.list) return;
+    this.draw(this.step(event));
   }
 
   draw(answer) {
@@ -99,7 +109,40 @@ class NamesView extends ItemView {
   }
 }
 
+// 「[Opus 5.5] The one setting: the folder whose notes name agents. Empty is none.」
+class NamesSettings extends PluginSettingTab {
+  constructor(app, plugin) {
+    super(app, plugin);
+    this.plugin = plugin;
+  }
+
+  display() {
+    this.containerEl.empty();
+    new Setting(this.containerEl)
+      .setName("Agents folder")
+      .setDesc("A note in a folder of this name names an agent, and comes first. Empty: no agents.")
+      .addText((text) =>
+        text.setValue(this.plugin.settings.agents).onChange(async (agents) => {
+          this.plugin.settings.agents = agents;
+          await this.plugin.saveData(this.plugin.settings);
+          this.plugin.agents();
+        }),
+      );
+  }
+}
+
 class Names extends Plugin {
+  panes() {
+    return this.app.workspace
+      .getLeavesOfType(VIEW)
+      .map((leaf) => leaf.view)
+      .filter((view) => view instanceof NamesView);
+  }
+
+  agents() {
+    for (const pane of this.panes()) pane.send({ agents: this.settings.agents || null });
+  }
+
   here() {
     return (this.manifest && this.manifest.dir ? this.manifest.dir : this.app.vault.configDir + "/plugins/names") + "/";
   }
@@ -110,27 +153,38 @@ class Names extends Plugin {
       .catch(() => {});
   }
 
+  held() {
+    return this.app.vault.getFiles().map((f) => ({ path: f.path, mtime: f.stat.mtime }));
+  }
+
   files() {
-    if (!this.step) return;
-    const files = this.app.vault.getFiles().map((f) => ({ path: f.path, mtime: f.stat.mtime }));
-    const answer = this.step({ files });
-    this.say("files " + files.length);
-    for (const leaf of this.app.workspace.getLeavesOfType(VIEW)) {
-      if (leaf.view instanceof NamesView && leaf.view.list) leaf.view.draw(answer);
-    }
+    const files = this.held();
+    this.say("files " + files.length + " to " + this.panes().length + " panes");
+    for (const pane of this.panes()) pane.send({ files });
   }
 
   async onload() {
     this.say("loaded");
+    this.settings = Object.assign({ agents: "" }, await this.loadData());
+    this.addSettingTab(new NamesSettings(this.app, this));
     this.registerView(VIEW, (leaf) => new NamesView(leaf, this));
     this.addRibbonIcon("search", "Names", () => this.reveal());
     this.addCommand({ id: "open", name: "Find a name", callback: () => this.reveal() });
     try {
-      this.step = bridge(await this.app.vault.adapter.readBinary(this.here() + "names.wasm"));
+      const bytes = await this.app.vault.adapter.readBinary(this.here() + "names.wasm");
+      bridge(bytes);
+      this.bytes = bytes;
       this.say("names.wasm instantiated");
+      for (const pane of this.panes()) {
+        pane.begin();
+        if (pane.input) pane.send({ typed: pane.input.value });
+      }
     } catch (e) {
       this.unloaded = "names.wasm did not load: " + e;
       this.say(this.unloaded);
+      for (const pane of this.panes()) {
+        if (pane.list) pane.draw({ typed: pane.input.value, rows: [], failed: this.unloaded });
+      }
     }
     this.app.workspace.onLayoutReady(() => {
       this.files();

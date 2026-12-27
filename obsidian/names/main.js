@@ -96,16 +96,19 @@ class NamesView extends ItemView {
     }
     let active;
     answer.rows.forEach((row, i) => {
+      // "there is too much margin above and under the row result each time,"
+      // 「[Opus 5.5] Obsidian's tree-item-self starts with a zero-width ::before; in a row turned to a」
+      // 「[Opus 5.5] column it stood as an empty line above the name. The row stays Obsidian's, and」
+      // 「[Opus 5.5] the name and its folder stack inside it.」
       const item = this.list.createDiv({ cls: "tree-item-self is-clickable" });
-      item.style.flexDirection = "column";
-      item.style.alignItems = "flex-start";
       if (row.active) {
         item.addClass("is-active");
         active = item;
       }
-      item.createDiv({ text: row.agent ? row.agent + " · " + row.name : row.name });
+      const inner = item.createDiv({ cls: "tree-item-inner" });
+      inner.createDiv({ text: row.agent ? row.agent + " · " + row.name : row.name });
       if (row.folder) {
-        const where = item.createDiv({ text: row.folder });
+        const where = inner.createDiv({ text: row.folder });
         where.style.fontSize = "var(--font-ui-smaller)";
         where.style.color = "var(--text-muted)";
       }

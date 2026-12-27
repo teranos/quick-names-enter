@@ -65,6 +65,17 @@ class NamesView extends ItemView {
         this.send({ key: { key: e.key, meta: e.metaKey || e.ctrlKey } });
       }
     });
+    // "i press on the search icon"
+    // "and i want to type"
+    // "i wont let me,"
+    // "i need to press the inputfield"
+    // 「[Opus 5.5] The pane's own tab at the top of the sidebar makes it the active leaf without」
+    // 「[Opus 5.5] reveal(), so the cursor is put in Name whenever this pane becomes active.」
+    this.registerEvent(
+      this.app.workspace.on("active-leaf-change", (leaf) => {
+        if (leaf === this.leaf && this.input) this.input.focus();
+      }),
+    );
     if (this.step) this.send({ typed: this.input.value });
     else this.draw({ typed: "", rows: [], failed: this.plugin.unloaded || "names.wasm is not loaded yet" });
   }
@@ -218,3 +229,4 @@ class Names extends Plugin {
 
 module.exports = Names;
 module.exports.pure = { bridge };
+module.exports.NamesView = NamesView;

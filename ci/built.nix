@@ -54,6 +54,8 @@ in
       {
         name = "On the release a machine asks, and head names it";
         "if" = "github.event_name == 'push'";
+        # 「[Opus 5.6] named, so that bash runs with pipefail: a list of trees that could not be read stops the run.」
+        shell = "bash";
         run = ''
           if ! gh release view "$RELEASE" > /dev/null 2>&1; then
             gh release create "$RELEASE" --prerelease --target "$COMMIT" --title "$RELEASE" \

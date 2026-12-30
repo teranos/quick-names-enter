@@ -1,0 +1,48 @@
+{
+  "concurrency": {
+    "cancel-in-progress": false,
+    "group": "built-${{ github.event.pull_request.number || github.ref_name }}"
+  },
+  "jobs": {
+    "tree": {
+      "env": {
+        "COMMIT": "${{ github.event.pull_request.head.sha || github.sha }}",
+        "GH_TOKEN": "${{ github.token }}",
+        "RELEASE": "built-${{ github.ref_name }}"
+      },
+      "name": "names, as a tree a machine is put",
+      "runs-on": "ubuntu-latest",
+      "steps": [
+        {
+          "uses": "actions/checkout@v6"
+        },
+        {
+          "name": "Built and tested",
+          "run": "rustup target add wasm32-unknown-unknown && make names-test"
+        },
+        {
+          "name": "The tree, opened: it is what the vault takes",
+          "run": "mkdir -p tree opened\ninstall -m 644 obsidian/names/main.js obsidian/names/manifest.json obsidian/names/names.wasm tree/\nprintf '%s\\n' \"$COMMIT\" > tree/commit\ntar -czf \"quick-names-enter-aarch64-macos-$COMMIT.tar.gz\" -C tree .\ntar -xzf \"quick-names-enter-aarch64-macos-$COMMIT.tar.gz\" -C opened\ntest \"$(cat opened/commit)\" = \"$COMMIT\"\nfor f in main.js manifest.json names.wasm; do cmp \"opened/$f\" \"obsidian/names/$f\"; done\n"
+        },
+        {
+          "if": "github.event_name == 'push'",
+          "name": "On the release a machine asks, and head names it",
+          "run": "if ! gh release view \"$RELEASE\" > /dev/null 2>&1; then\n  gh release create \"$RELEASE\" --prerelease --target \"$COMMIT\" --title \"$RELEASE\" \\\n    --notes \"names as a tree for each commit, and head naming the newest: what mycelia puts on a machine that serves quick-names-enter.\"\nfi\ngh release upload \"$RELEASE\" \"quick-names-enter-aarch64-macos-$COMMIT.tar.gz\" --clobber\nprintf '%s\\n' \"$COMMIT\" > head\ngh release upload \"$RELEASE\" head --clobber\ngh release view \"$RELEASE\" --json assets --jq '.assets | map(select(.name != \"head\")) | sort_by(.createdAt) | reverse | .[10:] | .[].name' |\n  while read -r old; do gh release delete-asset \"$RELEASE\" \"$old\" --yes; done\n"
+        }
+      ]
+    }
+  },
+  "name": "built",
+  "on": {
+    "pull_request": {},
+    "push": {
+      "branches": [
+        "main",
+        "*-stack"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "write"
+  }
+}

@@ -92,7 +92,7 @@ class NamesView extends ItemView {
       this.plugin.say("error " + JSON.stringify(answer.error || answer.failed));
       const said = this.list.createDiv();
       said.style.color = "var(--text-error)";
-      said.setText(answer.error ? answer.error.title + ": " + answer.error.why : answer.failed);
+      said.setText(answer.shown || answer.failed);
     }
     let active;
     answer.rows.forEach((row, i) => {

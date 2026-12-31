@@ -61,9 +61,12 @@ test("Tim names the agents folder, types Ada, and Enter opens Ada's note", () =>
 
 test("Spike sends what the pane cannot read, and it comes back as a sacred Error of names", () => {
   const answer = step({ pressed: "Enter" });
-  assert.equal(answer.error.source, "names");
   assert.equal(answer.error.title, "the pane did not understand what happened");
   assert.equal(answer.error.raw, '{"pressed":"Enter"}');
+  // 「[Claude] The Error is in the shape of error.proto: where it broke, and of whom, is its chain's.」
+  assert.equal(answer.error.chain[0].source, "names");
+  // 「[Claude] What the pane draws is what the module says of it, not read here.」
+  assert.match(answer.shown, /^the pane did not understand what happened: ./);
 });
 
 // "Names leaves share one result list, so one leaf can open another leaf's result."

@@ -81,6 +81,10 @@ pub struct Answer {
     pub open: Option<Open>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<Error>,
+    /// 「[Claude] What the pane says of the Error: its title and why, as sacred-error reads」
+    /// 「[Claude] them. The shim draws this, and reads nothing of the Error itself.」
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shown: Option<String>,
 }
 
 struct Entry {
@@ -216,11 +220,16 @@ impl Pane {
                 })
             })
             .collect();
+        let shown = error.as_ref().map(|e| match e.why() {
+            "" => e.title().to_string(),
+            why => format!("{}: {why}", e.title()),
+        });
         Answer {
             typed: self.typed.clone(),
             rows,
             open,
             error,
+            shown,
         }
     }
 
@@ -467,11 +476,16 @@ mod tests {
     fn spike_sends_what_the_pane_cannot_read() {
         let sent = r#"{"pressed":"Enter"}"#;
         let answer: Value = serde_json::from_str(&step_bytes(sent.as_bytes())).unwrap();
-        let error = &answer["error"];
-        assert_eq!(error["title"], "the pane did not understand what happened");
-        assert_eq!(error["source"], "names");
-        assert_eq!(error["raw"], sent);
-        assert_eq!(error["severity"], "error");
+        let error: Error = serde_json::from_value(answer["error"].clone()).unwrap();
+        assert_eq!(error.title(), "the pane did not understand what happened");
+        assert_eq!(error.source(), Some("names"));
+        assert_eq!(error.raw(), Some(sent));
+        assert_eq!(error.severity(), Severity::Error);
+        assert!(!error.why().is_empty());
+        assert_eq!(
+            answer["shown"],
+            format!("the pane did not understand what happened: {}", error.why())
+        );
         assert_eq!(answer["rows"], json!([]));
     }
 
